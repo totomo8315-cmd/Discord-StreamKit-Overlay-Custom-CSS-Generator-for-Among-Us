@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Among Us CSS 產生器（Discord 頭像替換）</title>
+  <style>
+    :root{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans TC',sans-serif}
+    body{margin:0;padding:24px;background:#0f172a;color:#e6eef8}
+    .card{background:#0b1220;padding:18px;border-radius:12px;max-width:880px;margin:12px auto;box-shadow:0 6px 24px rgba(2,6,23,.6)}
+    label{display:block;margin-top:12px;font-size:14px}
+    input[type=text],select{width:100%;padding:10px;margin-top:6px;border-radius:8px;border:1px solid #223143;background:#071123;color:inherit}
+    button{margin-top:12px;padding:10px 12px;border-radius:8px;border:0;background:#2563eb;color:white;cursor:pointer}
+    pre{background:#071122;padding:12px;border-radius:8px;overflow:auto}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .preview{width:96px;height:96px;border-radius:12px;background:#071122;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .hint{font-size:13px;color:#94a3b8;margin-top:8px}
+    .colors{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .sw{width:28px;height:28px;border-radius:6px;border:1px solid rgba(255,255,255,.06);cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Among Us CSS 產生器（Discord 頭像替換）</h2>
+    <p class="hint">輸入 Discord 使用者名稱/ID 並選擇顏色，產生可貼入 OBS / StreamElements 的 CSS（內嵌 Data-URI SVG）。</p>
+
+    <label>顯示名稱（可選）
+      <input id="displayName" type="text" placeholder="例如：あずきさん / Azuki" />
+    </label>
+
+    <label>Discord 使用者 ID（會用來匹配 img[src*='...']）
+      <input id="discordId" type="text" placeholder="18 位數或部分 ID（可只輸入部分字串）" />
+    </label>
+
+    <div class="row">
+      <div class="col">
+        <label>顏色選擇（基本 12 色）</label>
+        <div id="colors" class="colors"></div>
+        <div class="hint">也可以直接在下方選單中選色</div>
+        <select id="colorSelect" style="margin-top:8px">
+        </select>
+      </div>
+      <div style="width:120px">
+        <label>預覽</label>
+        <div class="preview" id="preview"></div>
+      </div>
+    </div>
+
+    <button id="genBtn">產生 CSS</button>
+    <button id="copyBtn" style="background:#10b981">一鍵複製 CSS</button>
+
+    <h3 style="margin-top:16px">產生的 CSS</h3>
+    <pre id="out" contenteditable="true">/* 產生後點一下 "一鍵複製 CSS" */</pre>
+
+    <p class="hint">部署方式：你可以把此 HTML 上傳至 GitHub Pages / Netlify / Cloudflare Pages，或直接下載當作單檔使用（在瀏覽器中打開）。</p>
+  </div>
+
+<script>
+// 基本 12 色
+const COLORS = {
+  Red: '#ff4b4b',
+  Blue: '#4b80ff',
+  Green: '#3ad97a',
+  Yellow: '#ffd24b',
+  Orange: '#ff974b',
+  Pink: '#ff7ab6',
+  Purple: '#8b5cf6',
+  Brown: '#815a3b',
+  Cyan: '#3be7e6',
+  Lime: '#9cff4b',
+  Black: '#222831',
+  White: '#ffffff'
+};
+
+const colorSelect = document.getElementById('colorSelect');
+const colorsDiv = document.getElementById('colors');
+const preview = document.getElementById('preview');
+const out = document.getElementById('out');
+const genBtn = document.getElementById('genBtn');
+const copyBtn = document.getElementById('copyBtn');
+const discordId = document.getElementById('discordId');
+const displayName = document.getElementById('displayName');
+
+// 建立色票與下拉選單
+for(const [name,hex] of Object.entries(COLORS)){
+  const opt = document.createElement('option'); opt.value = name; opt.textContent = name; colorSelect.appendChild(opt);
+  const sw = document.createElement('div'); sw.className='sw'; sw.style.background = hex; sw.title = name; sw.dataset.name = name;
+  sw.addEventListener('click', ()=>{ colorSelect.value = name; renderPreview(); });
+  colorsDiv.appendChild(sw);
+}
+
+function makeSVG(color){
+  // 簡單的 Among Us 風格 SVG（可增強）
+  const svg = `<?xml version='1.0' encoding='utf-8'?><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'>
+    <defs><filter id='s' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='4' result='b'/><feMerge><feMergeNode in='b'/><feMergeNode in='SourceGraphic'/></feMerge></feMerge></filter></defs>
+    <rect width='100%' height='100%' fill='none'/>
+    <!-- body -->
+    <path d='M60 160c0-44 0-88 64-88s64 44 64 88v24c0 12-8 24-24 24h-88c-16 0-16-12-16-24v-24z' fill='${color}'/>
+    <!-- backpack -->
+    <path d='M168 120c28 8 28 36 12 56-4 6-12 8-20 8v-64z' fill='${shade(color, -10)}' opacity='0.95'/>
+    <!-- visor -->
+    <path d='M96 100c14-20 60-20 78 0 6 8 6 24-6 30-16 8-62 8-82 0-8-4-10-22 10-30z' fill='url(#g)'/>
+    <defs>
+      <linearGradient id='g' x1='0' x2='1' y1='0' y2='1'>
+        <stop offset='0' stop-color='#e6f0ff' stop-opacity='0.95'/>
+        <stop offset='1' stop-color='#b6c7ef' stop-opacity='0.95'/>
+      </linearGradient>
+    </defs>
+  </svg>`;
+  return svg;
+}
+
+function shade(hex, percent){
+  // hex like #rrggbb
+  const f = hex.slice(1), t = percent<0?0:255, p = Math.abs(percent)/100;
+  const R = Math.round((parseInt(f.substring(0,2),16)*(1-p) + t*p));
+  const G = Math.round((parseInt(f.substring(2,4),16)*(1-p) + t*p));
+  const B = Math.round((parseInt(f.substring(4,6),16)*(1-p) + t*p));
+  return `rgb(${R},${G},${B})`;
+}
+
+function svgToDataURI(svg){
+  // encodeURIComponent 保持簡潔
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function renderPreview(){
+  const name = colorSelect.value; const hex = COLORS[name];
+  const svg = makeSVG(hex);
+  const uri = svgToDataURI(svg);
+  preview.innerHTML = `<img src='${uri}' alt='preview' style='width:86px;height:86px;object-fit:contain'/>`;
+}
+
+function generateCSS(){
+  const id = (discordId.value||'').trim() || 'PUT_YOUR_ID_HERE';
+  const name = colorSelect.value; const hex = COLORS[name];
+  const svg = makeSVG(hex);
+  const uri = svgToDataURI(svg);
+  // 產生與原始相近的 CSS：匹配 img[src*='ID'] 並以 background-image 替換
+  const safeId = id.replace(/'/g, "\\'");
+  const css = `/* ${displayName.value || name} */\nimg[src*='${safeId}'] {\n  background-image: url('${uri}');\n  background-size: contain;\n  background-repeat: no-repeat;\n  background-position: center;\n  /* 可視情況加入高度/寬度覆蓋 (例如在 overlay 中) */\n}\n`;
+  out.textContent = css;
+}
+
+genBtn.addEventListener('click', ()=>{ generateCSS(); renderPreview(); });
+copyBtn.addEventListener('click', ()=>{ navigator.clipboard.writeText(out.textContent).then(()=>{ copyBtn.textContent='已複製 ✓'; setTimeout(()=>copyBtn.textContent='一鍵複製 CSS',1500); }).catch(()=>{ alert('複製失敗，請手動選取並複製。'); }); });
+colorSelect.addEventListener('change', renderPreview);
+// 初始化
+colorSelect.value = Object.keys(COLORS)[0]; renderPreview();
+
+</script>
+</body>
+</html>
